@@ -1,0 +1,395 @@
+"""
+🔮 Xem Bói Chỉ Tay — Streamlit Web App (layout ngang)
+"""
+
+import os
+import random
+import io
+import torch
+import torch.nn as nn
+from torchvision import models, transforms
+from PIL import Image
+import streamlit as st
+
+
+st.set_page_config(
+    page_title="🔮 Xem Bói Chỉ Tay",
+    page_icon="🔮",
+    layout="wide",   
+)
+
+MODEL_PATH = "thay_boi_cnn.pth"
+NUM_CLASSES = 3
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap');
+
+html, body, [class*="css"] {
+    background: #0d0b14;
+    color: #e8dfc8;
+}
+
+.stApp {
+    background: radial-gradient(ellipse at 50% 0%, #1a1230 0%, #0d0b14 65%);
+}
+
+/* thu hẹp padding mặc định của Streamlit */
+.block-container {
+    padding-top: 1.5rem !important;
+    padding-bottom: 1rem !important;
+    max-width: 100% !important;
+}
+
+h1 {
+    font-family: 'Cinzel Decorative', serif !important;
+    color: #c9a84c !important;
+    text-align: center;
+    letter-spacing: 2px;
+    text-shadow: 0 0 24px #c9a84c88;
+    font-size: 1.8rem !important;
+}
+
+h2, h3 {
+    font-family: 'Cinzel Decorative', serif !important;
+    color: #c9a84c !important;
+}
+
+p, li, label, .stMarkdown {
+    font-family: 'Lora', serif !important;
+    color: #e8dfc8;
+    font-size: 1rem;
+}
+
+/* Panel trái — camera/upload */
+.panel-left {
+    background: linear-gradient(160deg, #12102000, #1a123088);
+    border-right: 1px solid #c9a84c33;
+    padding-right: 1.5rem;
+}
+
+/* Card kết quả */
+.result-card {
+    background: linear-gradient(135deg, #1a1230cc, #2a1f4ecc);
+    border: 1px solid #c9a84c55;
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin: 8px 0;
+    box-shadow: 0 0 14px #c9a84c22;
+    font-family: 'Lora', serif;
+}
+
+.result-card .line-name {
+    font-weight: 700;
+    color: #c9a84c;
+    font-size: 1rem;
+}
+
+.result-card .line-desc {
+    color: #e8dfc8;
+    margin-top: 4px;
+    font-style: italic;
+    font-size: 0.95rem;
+}
+
+.tong-quan {
+    background: linear-gradient(135deg, #2a1040, #1a2a50);
+    border: 1px solid #c9a84c;
+    border-radius: 14px;
+    padding: 14px 20px;
+    text-align: center;
+    font-family: 'Cinzel Decorative', serif;
+    color: #fde68a;
+    font-size: 0.95rem;
+    margin-bottom: 14px;
+    box-shadow: 0 0 28px #c9a84c44;
+}
+
+.divider {
+    border: none;
+    border-top: 1px solid #c9a84c33;
+    margin: 14px 0;
+}
+
+.subtitle {
+    text-align: center;
+    color: #c9a84c88;
+    font-family: 'Lora', serif;
+    font-size: 0.9rem;
+    margin-top: -10px;
+    margin-bottom: 6px;
+}
+
+.col-title {
+    font-family: 'Cinzel Decorative', serif;
+    color: #c9a84c;
+    font-size: 1rem;
+    margin-bottom: 8px;
+}
+
+.stButton > button {
+    background: linear-gradient(135deg, #3b2a6e, #1e3a5f) !important;
+    color: #fde68a !important;
+    border: 1px solid #c9a84c88 !important;
+    border-radius: 10px !important;
+    font-family: 'Lora', serif !important;
+    font-size: 0.95rem !important;
+    transition: all 0.2s !important;
+    width: 100%;
+}
+
+.stButton > button:hover {
+    background: linear-gradient(135deg, #4e3a8e, #2a4a6f) !important;
+    box-shadow: 0 0 14px #c9a84c88 !important;
+}
+
+.stCameraInput label, .stFileUploader label {
+    font-family: 'Lora', serif !important;
+    color: #c9a84c !important;
+}
+
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] {
+    background: transparent !important;
+    border-bottom: 1px solid #c9a84c44 !important;
+}
+.stTabs [data-baseweb="tab"] {
+    font-family: 'Lora', serif !important;
+    color: #c9a84c88 !important;
+}
+.stTabs [aria-selected="true"] {
+    color: #fde68a !important;
+    border-bottom: 2px solid #c9a84c !important;
+}
+
+.stSpinner > div { border-top-color: #c9a84c !important; }
+footer { visibility: hidden; }
+
+/* Ẩn viền đen header toolbar */
+header[data-testid="stHeader"] {
+    background: transparent !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stToolbar"] {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Ẩn decoration bar (viền màu gradient mặc định của Streamlit) */
+[data-testid="stDecoration"] {
+    display: none !important;
+}
+
+/* Đảm bảo top bar hoàn toàn trong suốt */
+section[data-testid="stSidebar"] > div,
+.stApp > header {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
+class NetXemBoiCNN(nn.Module):
+    def __init__(self, num_classes=3):
+        super().__init__()
+        self.backbone = models.resnet18(weights=None)
+        num_fts = self.backbone.fc.in_features
+        self.backbone.fc = nn.Identity()
+        self.fc_tam  = nn.Linear(num_fts, num_classes)
+        self.fc_tri  = nn.Linear(num_fts, num_classes)
+        self.fc_sinh = nn.Linear(num_fts, num_classes)
+        self.fc_van  = nn.Linear(num_fts, num_classes)
+
+    def forward(self, x):
+        feat = self.backbone(x)
+        return {
+            'tam_dao':  self.fc_tam(feat),
+            'tri_dao':  self.fc_tri(feat),
+            'sinh_dao': self.fc_sinh(feat),
+            'van_dao':  self.fc_van(feat),
+        }
+
+
+@st.cache_resource(show_spinner="Đang triệu hồi thầy bói AI...")
+def load_model():
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = NetXemBoiCNN(num_classes=NUM_CLASSES).to(device)
+    model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
+    model.eval()
+    return model, device
+
+transform_test = transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406],
+                         std=[0.229, 0.224, 0.225]),
+])
+
+
+def predict(pil_img, model, device):
+    tensor = transform_test(pil_img.convert("RGB")).unsqueeze(0).to(device)
+    with torch.no_grad():
+        out = model(tensor)
+    return {k: torch.argmax(v, dim=1).item() for k, v in out.items()}
+
+
+LUAN_GIAI = {
+    'tam_dao': {
+        0: ("Tâm Đạo · Tình duyên", "Đường ngắn/mờ — Thực dụng trong tình cảm",
+            "Người có tâm đạo ngắn thường đặt lý trí lên trên cảm xúc, tập trung vào bản thân, "
+            "đôi khi bị cho là lạnh lùng nhưng thực ra rất độc lập. "
+            "Ít bị tổn thương vì không dễ trao trái tim, nhưng một khi đã yêu thì rất chung thủy. "
+            "💜 Hãy cởi mở hơn với cảm xúc — sự kết nối sâu sắc cần thời gian và sự dễ bị tổn thương."),
+        1: ("Tâm Đạo · Tình duyên", "Đường vừa vặn — Cân bằng lý trí và tình cảm",
+            "Người có tâm đạo trung bình là người bạn đời lý tưởng — vừa biết yêu thương sâu sắc, "
+            "dễ đồng cảm, giỏi lắng nghe và biết cách duy trì mối quan hệ bền vững. "
+            "Đời sống tình cảm nhìn chung thuận lợi, ít sóng gió lớn. "
+            "💜 Tiếp tục vun đắp các mối quan hệ quan trọng — đừng coi sự bình yên là điều hiển nhiên."),
+        2: ("Tâm Đạo · Tình duyên", "Đường dài sâu — Trái tim rộng mở, giàu cảm xúc",
+            "Đường tâm đạo dài là dấu ấn của người có trái tim rộng lớn, yêu hết mình và quan tâm "
+            "sâu sắc đến người thân. Rất nhạy cảm với cảm xúc người khác — điểm mạnh nhưng cũng dễ bị tổn thương. "
+            "💜 Học cách bảo vệ cảm xúc bản thân — không phải ai nhận tình cảm của bạn cũng trân trọng xứng đáng."),
+    },
+    'tri_dao': {
+        0: ("Trí Đạo · Công danh", "Đường ngắn — Tư duy nhanh, thực tế",
+            "Người có trí đạo ngắn suy nghĩ nhanh và quyết đoán, không thích vòng vo — thấy vấn đề là giải quyết ngay. "
+            "Rất phù hợp với môi trường kinh doanh, bán hàng và các công việc đòi hỏi phản ứng nhanh. "
+            "🧠 Trước quyết định lớn, hãy dành thêm thời gian phân tích để tránh hối hận sau."),
+        1: ("Trí Đạo · Công danh", "Đường cân đối — Cân bằng tư duy và trực giác",
+            "Đường trí đạo trung bình cho thấy sự cân bằng giữa tư duy phân tích và trực giác. "
+            "Kỹ năng giao tiếp tốt, thích nghi được với nhiều lĩnh vực: khoa học, nghệ thuật hay kinh doanh đều làm được. "
+            "🧠 Phát huy sự linh hoạt bằng cách học thêm kỹ năng mới — đầu óc cần được thử thách để duy trì sắc bén."),
+        2: ("Trí Đạo · Công danh", "Đường dài sắc nét — Tư duy sâu sắc, sáng tạo phi thường",
+            "Đường trí đạo dài là dấu hiệu của trí tuệ vượt trội, thích phân tích và luôn nhìn xa trông rộng. "
+            "Đôi khi suy nghĩ quá nhiều dẫn đến phân vân — cần học cách tin vào quyết định của mình. "
+            "🧠 Cẩn thận với xu hướng overthinking: một kế hoạch vừa đủ tốt còn hơn kế hoạch hoàn hảo không bao giờ thực thi."),
+    },
+    'sinh_dao': {
+        0: ("Sinh Đạo · Sức khỏe", "Đường ngắn — Sức sống tập trung, ý chí mạnh mẽ",
+            "Trái với quan niệm dân gian, sinh đạo ngắn KHÔNG báo hiệu tuổi thọ ngắn. "
+            "Người có đường này tự lực cao, năng lượng tập trung và dễ đạt đỉnh cao trong thời gian ngắn. "
+            "🌿 Nên chú ý nghỉ ngơi đủ giấc, tránh kiệt sức vì dồn quá nhiều sức lực vào một thời điểm."),
+        1: ("Sinh Đạo · Sức khỏe", "Đường bình thường — Cân bằng sức khỏe và cuộc sống",
+            "Đường sinh đạo trung bình cho thấy sức khỏe ổn định, biết cân bằng giữa công việc và nghỉ ngơi. "
+            "Cuộc đời đi theo nhịp ổn định, ít biến động cực đoan. "
+            "🌿 Duy trì lối sống lành mạnh hiện tại và chú ý phòng ngừa bệnh mãn tính trong độ tuổi trung niên."),
+        2: ("Sinh Đạo · Sức khỏe", "Đường dài cong rộng — Sức sống dồi dào, trường thọ",
+            "Đường sinh đạo dài và rõ nét là dấu hiệu của sức khỏe tràn trề, thể lực bền bỉ và thường sống thọ. "
+            "Khả năng vượt khủng hoảng rất cao — càng thử thách càng bùng sáng. "
+            "🌿 Bảo toàn sức khỏe bằng vận động đều đặn — 'thừa sức' không có nghĩa là miễn nhiễm với bệnh tật."),
+    },
+    'van_dao': {
+        0: ("Vận Đạo · Vận mệnh", "Đường ngắn/mờ — Tự tạo số phận, không phụ thuộc định mệnh",
+            "Đường vận mệnh ngắn không phải điềm xấu — mà là dấu hiệu của người tự quyết định cuộc đời, "
+            "không bị ràng buộc bởi khuôn khổ hay kỳ vọng xã hội. Thường phát triển mạnh ở nửa sau cuộc đời. "
+            "⭐ Hãy kiên nhẫn với hành trình tìm kiếm bản thân — thành công muộn vẫn là thành công."),
+        1: ("Vận Đạo · Vận mệnh", "Đường rõ vừa — Con đường rõ ràng, tiến bộ ổn định",
+            "Đường vận mệnh trung bình cho thấy cuộc đời có định hướng rõ ràng, sự nghiệp phát triển từng bước vững chắc. "
+            "Thường được quý nhân phù trợ vào những thời điểm quan trọng. "
+            "⭐ Tiếp tục phát huy và đừng từ bỏ kế hoạch dài hạn vì những cám dỗ ngắn hạn."),
+        2: ("Vận Đạo · Vận mệnh", "Đường dài rõ nét — Số phận lớn, sự nghiệp hiển đạt",
+            "Người này có định mệnh rõ ràng, sự nghiệp thăng tiến mạnh mẽ và khả năng lãnh đạo nhiều người. "
+            "May mắn đến tự nhiên — đúng chỗ, đúng lúc thường xuyên hơn người khác. "
+            "⭐ Với vận mệnh lớn đến trách nhiệm lớn — hãy dùng vị thế và ảnh hưởng để giúp đỡ người khác."),
+    },
+}
+
+TONG_QUAN = [
+    "Tướng mạo phú quý tiềm ẩn, hậu vận phát đạt rực rỡ.",
+    "Số mệnh gặp hung hóa cát, càng trải nghiệm càng trưởng thành.",
+    "Chỉ tay mang tướng quý, tiền tài và sức khỏe song hành.",
+    "Vận trình đang chuyển mình, cơ hội lớn đang đến gần.",
+]
+
+ICON_MAP = {
+    'tam_dao':  "❤️",
+    'tri_dao':  "🧠",
+    'sinh_dao': "🌿",
+    'van_dao':  "⭐",
+}
+
+st.markdown("# 🔮 Xem Bói Chỉ Tay")
+st.markdown("<p class='subtitle'>Nhận diện 4 đường chỉ tay bằng AI · Tâm Đạo · Trí Đạo · Sinh Đạo · Vận Đạo</p>", unsafe_allow_html=True)
+st.markdown('<hr class="divider">', unsafe_allow_html=True)
+
+
+if not os.path.exists(MODEL_PATH):
+    st.error(
+        f"⚠️ Không tìm thấy file model `{MODEL_PATH}`.\n\n"
+        "Hãy đặt file `thay_boi_cnn.pth` cùng thư mục với `app.py` rồi chạy lại."
+    )
+    st.stop()
+
+model, device = load_model()
+
+col_left, col_right = st.columns([1, 1], gap="large")
+
+img_pil = None
+
+with col_left:
+    st.markdown("<p class='col-title'>📷 Nguồn ảnh bàn tay</p>", unsafe_allow_html=True)
+    tab_cam, tab_upload = st.tabs(["Chụp từ Webcam", "Tải ảnh lên"])
+
+    with tab_cam:
+        st.markdown("<p style='font-size:0.9rem;'>Hướng lòng bàn tay về phía camera, nhấn <b>Take Photo</b>.</p>", unsafe_allow_html=True)
+        cam_photo = st.camera_input("", label_visibility="collapsed")
+        if cam_photo is not None:
+            img_pil = Image.open(io.BytesIO(cam_photo.getvalue()))
+
+    with tab_upload:
+        st.markdown("<p style='font-size:0.9rem;'>Upload ảnh bàn tay từ máy tính (JPG/PNG).</p>", unsafe_allow_html=True)
+        uploaded = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
+        if uploaded is not None:
+            img_pil = Image.open(uploaded)
+
+    if img_pil is not None:
+        st.markdown('<hr class="divider">', unsafe_allow_html=True)
+        st.image(img_pil, caption="Ảnh bàn tay của bạn", use_container_width=True)
+
+with col_right:
+    st.markdown("<p class='col-title'>📜 Kết Quả Luận Giải</p>", unsafe_allow_html=True)
+
+    if img_pil is None:
+        st.markdown("""
+        <div style='
+            border: 1px dashed #c9a84c44;
+            border-radius: 14px;
+            padding: 40px 20px;
+            text-align: center;
+            color: #c9a84c55;
+            font-family: Lora, serif;
+            font-style: italic;
+            margin-top: 20px;
+        '>
+            ✋ Chụp hoặc tải ảnh bàn tay lên để xem kết quả...
+        </div>
+        """, unsafe_allow_html=True)
+    else:
+        with st.spinner("🔮 Đang đọc chỉ tay..."):
+            results = predict(img_pil, model, device)
+
+        tq = random.choice(TONG_QUAN)
+        st.markdown(f'<div class="tong-quan">✨ {tq} ✨</div>', unsafe_allow_html=True)
+
+        for key, pred_class in results.items():
+            icon = ICON_MAP[key]
+            name, length_label, desc = LUAN_GIAI[key][pred_class]
+            st.markdown(f"""
+            <div class="result-card">
+                <div class="line-name">{icon} {name} — {length_label}</div>
+                <div class="line-desc">{desc}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown('<hr class="divider">', unsafe_allow_html=True)
+        st.markdown(
+            "<p style='text-align:center;color:#c9a84c55;font-size:0.8rem;'>"
+            "⚠️ Ứng dụng giải trí, không mang tính khoa học hay dự đoán thực tế."
+            "</p>",
+            unsafe_allow_html=True,
+        )
+
